@@ -1,0 +1,52 @@
+[
+    {
+      "id": "EVAL-01",
+      "query": "Checkout froze during card retry with ERR_504_TIMEOUT",
+      "expected_doc": "rb_01_payment_timeout.md"
+    },
+    {
+      "id": "EVAL-02",
+      "query": "Customer cannot pay again because billing screen keeps spinning after gateway hung",
+      "expected_doc": "rb_01_payment_timeout.md"
+    },
+    {
+      "id": "EVAL-03",
+      "query": "User account suspended after ERR_CARD_DECLINED on renewal",
+      "expected_doc": "rb_02_card_declined.md"
+    },
+    {
+      "id": "EVAL-04",
+      "query": "Workspace locked out because customer credit card expired",
+      "expected_doc": "rb_02_card_declined.md"
+    },
+    {
+      "id": "EVAL-05",
+      "query": "Webhook loop hit ERR_429_RATE_LIMIT on starter plan",
+      "expected_doc": "rb_03_rate_limit.md"
+    },
+    {
+      "id": "EVAL-06",
+      "query": "API requests throttled after burst traffic spike",
+      "expected_doc": "rb_03_rate_limit.md"
+    },
+    {
+      "id": "EVAL-07",
+      "query": "Third-party webhooks returning HTTP 401 ERR_401_HMAC_MISMATCH",
+      "expected_doc": "rb_04_webhook_signature.md"
+    },
+    {
+      "id": "EVAL-08",
+      "query": "Endpoints returning ERR_503_POOL_TIMEOUT during peak traffic",
+      "expected_doc": "rb_05_db_connection_pool.md"
+    },
+    {
+      "id": "EVAL-09",
+      "query": "User stuck in login redirect loop with ERR_403_TOKEN_EXPIRED",
+      "expected_doc": "rb_06_session_expiry.md"
+    },
+    {
+      "id": "EVAL-10",
+      "query": "Browser logs out immediately after password reset due to stale cookies",
+      "expected_doc": "rb_06_session_expiry.md"
+    }
+  ]

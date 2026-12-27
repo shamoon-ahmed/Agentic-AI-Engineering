@@ -1,0 +1,7 @@
+{
+    "dependencies": ["."],
+    "graphs": {
+      "incident_triage": "./app/graph.py:studio_graph"
+    },
+    "env": ".env"
+  }
