@@ -1,9 +1,9 @@
 import secrets
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from app.database import get_connection, init_db
 
 init_db()
-mcp = FastMCP("CustomerOpsToolbox")
+mcp = MCPServer("CustomerOpsToolbox")
 
 
 def _log_action(conn, ticket_id: str, customer_id: str, tool_name: str, details: str) -> None:
