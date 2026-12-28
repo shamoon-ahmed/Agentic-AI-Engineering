@@ -8,7 +8,15 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import START, END, StateGraph
 from langgraph.types import interrupt
 
-from app.mcp_server import get_customer_status, reset_payment_lock
+from app.mcp_server import (
+    get_customer_status,
+    grant_temp_rate_limit_boost,
+    reset_payment_lock,
+    revoke_stale_sessions,
+    rotate_webhook_secret,
+    scale_db_pool_recommendation,
+    send_billing_update_link,
+)
 from app.retriever import HybridSearchRetriever
 from app.schemas import TriageReport
 
@@ -129,12 +137,24 @@ def approval_gate_node(state: TriageState) -> dict:
             "execution_result":"Proposed fix rejected by human reviewer."
         }
 
-    if state["db_record"].get("payment_lock"):
-        exec_result = reset_payment_lock(state["customer_id"], state["ticket_id"])
+    error_to_tool = {
+        "ERR_504_TIMEOUT": reset_payment_lock,
+        "ERR_CARD_DECLINED": send_billing_update_link,
+        "ERR_429_RATE_LIMIT": grant_temp_rate_limit_boost,
+        "ERR_401_HMAC_MISMATCH": rotate_webhook_secret,
+        "ERR_503_POOL_TIMEOUT": scale_db_pool_recommendation,
+        "ERR_403_TOKEN_EXPIRED": revoke_stale_sessions,
+    }
+
+    last_error = state["db_record"].get("last_error_code")
+    tool_fn = error_to_tool.get(last_error)
+
+    if tool_fn:
+        exec_result = tool_fn(state["customer_id"], state["ticket_id"])
     else:
         exec_result = {
-            "success":True,
-            "message":f"No payment lock found for customer {state["customer_id"]}"
+            "success": True,
+            "action_taken": "No database write needed (account is healthy or unknown error).",
         }
     
     updated_report = {**state["report"], "status":"APPROVED"}
