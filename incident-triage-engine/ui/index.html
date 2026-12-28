@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incident Triage</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#04090b;--ink:#e6f1ef;--dim:#7f9894;--line:rgba(190,240,230,.11);--teal:#3ee6c4;--amber:#ffb45c;--coral:#ff7668}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:300 15px/1.65 Sora,system-ui,sans-serif;min-height:100vh;overflow-x:hidden}
+.glow{position:fixed;border-radius:50%;filter:blur(110px);pointer-events:none;z-index:-1}
+.g1{width:55vw;height:55vw;background:#0b5c57;top:-30vw;right:-10vw;opacity:.55}
+.g2{width:45vw;height:45vw;background:#0a2f52;bottom:-22vw;left:-14vw;opacity:.7}
+.g3{width:20vw;height:20vw;background:#7a4a14;bottom:-8vw;right:12vw;opacity:.25}
+.wrap{max-width:1100px;margin:auto;padding:28px 24px 60px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px}
+h1{font-size:16px;font-weight:500}
+#health{color:var(--dim);font-size:13px}
+#health::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--dim);margin-right:8px}
+#health.ok::before{background:var(--teal);box-shadow:0 0 10px var(--teal)}
+#health.bad::before{background:var(--coral)}
+main{display:grid;grid-template-columns:360px 1fr;gap:56px;margin-top:56px}
+h2{font-size:30px;font-weight:300;line-height:1.25;letter-spacing:-.02em;margin-bottom:24px}
+.samples{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+button{font:inherit;cursor:pointer;background:none;color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-size:13px}
+button:hover{border-color:var(--teal)}
+button:disabled{opacity:.4;cursor:wait}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+label{display:block;color:var(--dim);font-size:13px;margin-bottom:14px}
+input,textarea{display:block;width:100%;margin-top:4px;background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:8px;color:var(--ink);font:inherit;padding:10px 12px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.primary{background:var(--teal);color:#032019;border:0;font-weight:500;padding:11px 22px;font-size:14px}
+.panel{background:rgba(10,24,28,.45);backdrop-filter:blur(24px);border:1px solid var(--line);border-radius:18px;padding:28px;min-height:520px}
+.rail{display:grid;grid-template-columns:repeat(4,1fr);list-style:none;padding:0;margin-bottom:36px;font-size:12px;color:var(--dim)}
+.rail li{border-top:1px solid var(--line);padding-top:14px;position:relative}
+.rail li::before{content:"";position:absolute;top:-5px;left:0;width:9px;height:9px;border-radius:50%;background:var(--bg);border:1px solid var(--dim)}
+.rail li.done{border-color:var(--teal);color:var(--ink)}
+.rail li.done::before{background:var(--teal);border-color:var(--teal)}
+.rail li.wait{color:var(--amber)}
+.rail li.wait::before{background:var(--amber);border-color:var(--amber);box-shadow:0 0 0 5px rgba(255,180,92,.16),0 0 18px var(--amber)}
+.rail li.no{color:var(--coral)}
+.rail li.no::before{background:var(--coral);border-color:var(--coral)}
+.muted{color:var(--dim)}
+h3{font-size:20px;font-weight:400;margin:6px 0 20px;overflow-wrap:anywhere}
+h4{font-size:13px;font-weight:400;color:var(--dim);margin:22px 0 4px}
+.sev{font-size:13px;font-weight:500;color:var(--teal)}
+.sev.MEDIUM{color:#ecd873}.sev.HIGH{color:var(--amber)}.sev.CRITICAL{color:var(--coral)}
+code{font:12px "JetBrains Mono",monospace;border:1px solid var(--line);border-radius:6px;padding:3px 8px;margin:0 6px 6px 0;display:inline-block}
+.gate{margin-top:28px;border:1px solid rgba(255,180,92,.35);background:linear-gradient(135deg,rgba(255,180,92,.1),transparent 70%);border-radius:14px;padding:20px}
+.gate textarea{margin:0 0 12px}
+.gate .actions{display:flex;gap:10px}
+.gate p{font-size:12px;color:var(--dim);margin-top:12px}
+.error{color:var(--coral);margin-bottom:16px}
+@media(max-width:860px){main{grid-template-columns:1fr;gap:32px;margin-top:36px}.panel{padding:20px}}
+.step{border-left:1px solid var(--line);padding:0 0 26px 22px;position:relative;animation:in .5s ease both}
+.step::before{content:"";position:absolute;left:-5px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--teal)}
+.step.busy::before{background:var(--amber);animation:pulse 1s infinite}
+.step h5{font-size:14px;font-weight:500;margin-bottom:6px}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.lane{border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;font-size:13px}
+.busy .lane{background:linear-gradient(100deg,transparent 30%,rgba(62,230,196,.1),transparent 70%) 0/200% 100%;animation:scan 1.4s linear infinite}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:12px;overflow-wrap:anywhere}dt{color:var(--dim)}dd.flag{color:var(--amber)}
+.seal{text-align:center;padding:12px 0}.seal svg{width:96px;fill:none;stroke:var(--teal);stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 14px currentColor)}
+.seal svg *{stroke-dasharray:200;stroke-dashoffset:200;animation:draw .9s ease forwards}.seal svg path{animation-delay:.6s}
+.seal.no svg{stroke:var(--coral)}.seal.partial svg{stroke:var(--amber)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(255,180,92,.18)}}
+@keyframes scan{to{background-position:-200% 0}}@keyframes draw{to{stroke-dashoffset:0}}
+@media(max-width:560px){.lanes{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important}}
+.sub{display:block;font-size:12px;color:var(--dim)}
+.wrap{display:flex;flex-direction:column;min-height:100dvh;max-width:1200px;padding:18px 24px 14px}
+main{flex:1;min-height:0;margin-top:22px;gap:36px}
+.panel{display:flex;flex-direction:column;min-height:560px;min-width:0;padding:22px 26px}
+h2{font-size:23px;margin-bottom:12px}.samples{gap:6px;margin-bottom:12px}.samples button{font-size:12px;padding:3px 10px}
+label{margin-bottom:9px}input,textarea{padding:7px 11px;margin-top:2px}
+.rail{grid-template-columns:repeat(6,1fr);margin-bottom:18px}
+.rail button{border:0;border-radius:4px;padding:0;font-size:12px;color:inherit;cursor:pointer}
+.rail button:disabled{opacity:1;cursor:default}.rail li.on button{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:6px;text-decoration-color:var(--teal)}
+#out{flex:1;min-height:0;overflow:auto;padding:2px 4px}
+.step{border:0;padding:0}.step::before{display:none}.step.off{display:none}.step h5{font-size:17px;font-weight:400;margin:0 0 12px}
+.step h3{margin:2px 0 4px;font-size:18px}.step h4{margin:12px 0 2px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px;font-size:14px}
+.next{margin-top:16px}.gate{margin-top:0}
+.bar{height:4px;border-radius:4px;background:var(--line);margin:2px 0 12px}.bar i{display:block;height:100%;border-radius:4px;background:var(--teal);transition:width .8s}
+footer{display:flex;justify-content:center;align-items:center;gap:14px;padding-top:12px;font-size:13px;color:var(--dim)}
+footer a{color:var(--dim);display:flex}footer a:hover{color:var(--teal)}footer svg{width:19px;height:19px;fill:currentColor}
+@media(min-width:861px) and (min-height:600px){.wrap{height:100dvh}main{grid-template-columns:360px 1fr;grid-template-rows:minmax(0,1fr)}main>section{min-height:0;overflow:auto}.panel{min-height:0}}
+@media(max-width:600px){.cols{grid-template-columns:1fr}.rail button{font-size:0;width:100%;height:18px}footer{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<div class="glow g1"></div><div class="glow g2"></div><div class="glow g3"></div>
+<div class="wrap">
+<header><div><h1>Incident Triage Engine</h1><span class="sub">An AI agent investigates each ticket. A human approves every fix.</span></div><span id="health">Checking server</span></header>
+<main>
+<section>
+  <h2>What broke, and for whom?</h2>
+  <div class="samples" id="samples" aria-label="Sample tickets"></div>
+  <form id="form">
+    <div class="row">
+      <label>Ticket ID<input name="ticket_id" required minlength="3"></label>
+      <label>Customer ID<input name="customer_id" required minlength="3" placeholder="USR-4821"></label>
+    </div>
+    <label>Title<input name="title" required minlength="5"></label>
+    <label>Description<textarea name="description" rows="3" required minlength="10"></textarea></label>
+    <button class="primary" id="go">Investigate ticket</button>
+  </form>
+</section>
+<section class="panel" aria-live="polite">
+  <ol class="rail" id="rail"><li><button type="button" disabled>Received</button></li><li><button type="button" disabled>Lookup</button></li><li><button type="button" disabled>Evidence</button></li><li><button type="button" disabled>Diagnosis</button></li><li><button type="button" disabled>Approval</button></li><li><button type="button" disabled>Outcome</button></li></ol>
+  <div id="out"><p class="muted">Send a ticket, or pick a sample. The report appears here and nothing is changed until you approve it.</p></div>
+</section>
+</main>
+<footer><span>Built by Shamoon Ahmed. Let’s connect</span><a href="https://github.com/shamoon-ahmed" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.2 5 18.2 5.300 18.200 5.3c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.600-2.800 5.600-5.500 5.900.4.4.8 1.100.8 2.200v3.300c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg></a><a href="https://www.linkedin.com/in/shamoon-ahmed-496a6231b/" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24"><path d="M20.4 20.5h-3.5v-5.6c0-1.3 0-3-1.9-3s-2.1 1.4-2.1 2.9v5.7H9.3V9h3.4v1.6c.5-.9 1.6-1.9 3.4-1.9 3.6 0 4.3 2.4 4.3 5.5v6.3zM5.3 7.4a2.1 2.1 0 1 1 0-4.1 2.1 2.1 0 0 1 0 4.1zM7.1 20.5H3.6V9h3.5v11.5z"/></svg></a></footer>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const form = $('#form'), out = $('#out');
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const newId = () => 'TKT-' + Date.now().toString().slice(-6);
+
+const samples = [
+  ['Payment timeout','USR-4821','Checkout stuck after payment retry','The checkout screen keeps spinning and the billing worker logs ERR_504_TIMEOUT.'],
+  ['Card declined','USR-1099','Account suspended after card failure','Our team lost access and the last charge shows the card was declined.'],
+  ['Rate limit','USR-7734','API requests being rejected','We are getting 429 responses on most API calls since this morning.'],
+  ['Webhook signature','USR-3010','Webhooks failing verification','Every webhook delivery is rejected with ERR_401_HMAC_MISMATCH.'],
+  ['DB pool','USR-5501','Requests timing out on the database','We see ERR_503_POOL_TIMEOUT under load.'],
+  ['Session expired','USR-6201','Users keep getting signed out','Requests fail with ERR_403_TOKEN_EXPIRED even after signing in.'],
+  ['False alarm','USR-9001','Dashboard feels slow today','Pages seem slower than usual but nothing is showing an error.']
+];
+for (const [name, customer_id, title, description] of samples) {
+  const b = el('button', name);
+  b.type = 'button';
+  b.onclick = () => Object.entries({ticket_id:newId(), customer_id, title, description}).forEach(([k, v]) => form.elements[k].value = v);
+  $('#samples').append(b);
+}
+form.elements.ticket_id.value = newId();
+
+async function api(path, body) {
+  const res = await fetch(path, body && {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(Array.isArray(data?.detail)
+    ? data.detail.map(d => d.loc.at(-1) + ': ' + d.msg).join('. ')
+    : `The server returned ${res.status}. Check the terminal running the API.`);
+  return data;
+}
+
+api('/health').then(() => { $('#health').textContent = 'Server healthy'; $('#health').className = 'ok'; })
+  .catch(() => { $('#health').textContent = 'Server unreachable'; $('#health').className = 'bad'; });
+
+function report(id, r) {
+  const box = el('div'), cols = el('div', null, 'cols'), cause = el('div'), fix = el('div');
+  cause.append(el('h4', 'Root cause'), el('p', r.root_cause));
+  fix.append(el('h4', 'Proposed fix'), el('p', r.proposed_fix));
+  cols.append(cause, fix);
+  box.append(el('span', r.severity.toLowerCase().replace(/^./, c => c.toUpperCase()) + ' severity', 'sev ' + r.severity),
+    el('h3', r.title), el('p', `${id}, customer ${r.customer_id}`, 'muted'), cols, el('h4', 'Runbooks cited'));
+  if (r.citations?.length) r.citations.forEach(c => box.append(el('code', c)));
+  else box.append(el('p', 'None cited. Review this one carefully.'));
+  return box;
+}
+const tools = {
+  ERR_504_TIMEOUT:['reset the payment lock','Payment unlocked'],
+  ERR_CARD_DECLINED:['queue a billing update email','Billing email queued'],
+  ERR_429_RATE_LIMIT:['add a temporary 60 RPM boost','Rate limit lifted'],
+  ERR_401_HMAC_MISMATCH:['rotate the webhook secret','Webhook secret rotated'],
+  ERR_503_POOL_TIMEOUT:['file an infra alert to scale the pool','Infra alert filed'],
+  ERR_403_TOKEN_EXPIRED:['revoke stale sessions','Stale sessions revoked']
+};
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const tabs = [...$('#rail').children], idle = out.innerHTML;
+const pane = i => out.querySelector(`[data-i="${i}"]`);
+let current = -1;
+function paint() {
+  tabs.forEach((li, i) => {
+    const p = pane(i);
+    li.className = !p ? '' : p.querySelector('.failed, .seal.no') ? 'no' : p.classList.contains('busy') ? 'wait' : 'done';
+    if (p && i === current) li.classList.add('on');
+    li.firstChild.disabled = !p;
+  });
+}
+new MutationObserver(paint).observe(out, {childList:true, subtree:true, attributes:true, attributeFilter:['class']});
+function show(i) {
+  current = i;
+  for (const p of out.querySelectorAll('.step')) p.classList.toggle('off', +p.dataset.i !== i);
+  out.scrollTop = 0;
+  paint();
+}
+tabs.forEach((li, i) => li.firstChild.onclick = () => show(i));
+function step(i, title, ...body) {
+  let s = pane(i);
+  if (!s) { s = el('div', null, 'step'); s.dataset.i = i; out.append(s); }
+  s.append(el('h5', title), ...body);
+  show(i);
+  return s;
+}
+function button(text, action) {
+  const b = el('button', text, 'next');
+  b.type = 'button';
+  b.onclick = action;
+  return b;
+}
+function restart() {
+  form.reset();
+  form.elements.ticket_id.value = newId();
+  current = -1;
+  out.innerHTML = idle;
+  form.elements.customer_id.focus();
+}
+function record(r, before) {
+  if (!r.found) return el('p', r.error, 'error');
+  const dl = el('dl');
+  const odd = (k, v) => (k === 'payment_lock' || k === 'api_rate_limit_exceeded') ? v : k === 'last_error_code' ? !!v : v === 'STALE' || v === 'SUSPENDED';
+  for (const [k, v] of Object.entries(r)) {
+    if (k === 'found' || (before && before[k] === v)) continue;
+    const text = x => x === null ? 'none' : String(x);
+    dl.append(el('dt', k.replaceAll('_', ' ')), el('dd', before ? `${text(before[k])} to ${text(v)}` : text(v), !before && odd(k, v) ? 'flag' : ''));
+  }
+  return dl;
+}
+function lanes() {
+  const a = el('div', 'Looking up the customer', 'lane'), b = el('div', 'Searching runbooks', 'lane'), row = el('div', null, 'lanes');
+  row.append(a, b);
+  const s = (pane(1)?.replaceChildren(), step(1, 'Checking both at once', row));
+  s.classList.add('busy');
+  return {s, a, b};
+}
+function seal(title, detail, kind) {
+  const box = el('div', null, 'seal ' + kind);
+  const shape = {no:'M34 34l28 28M62 34L34 62', partial:'M30 48h36M54 36l12 12-12 12'}[kind] || 'M30 50l13 13 24-28';
+  box.innerHTML = `<svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="30"/><path d="${shape}"/></svg>`;
+  box.append(el('h3', title), el('p', detail, 'muted'));
+  return box;
+}
+function gate(id, rec) {
+  const g = el('div', null, 'gate'), note = el('textarea'), actions = el('div', null, 'actions');
+  const plan = tools[rec.last_error_code];
+  note.placeholder = 'Reviewer note (optional)';
+  note.setAttribute('aria-label', 'Reviewer note');
+  const yes = el('button', 'Approve fix', 'primary'), no = el('button', 'Reject');
+  const decide = async approved => {
+    yes.disabled = no.disabled = true;
+    g.querySelector('.error')?.remove();
+    try {
+      const d = await api(`/webhooks/ticket/${encodeURIComponent(id)}/decide`, {approved, reviewer_note:note.value});
+      g.closest('.step').classList.remove('busy');
+      g.remove();
+
+      const running = step(5, approved ? 'Running the approved action' : 'Closing without changes');
+      running.classList.add('busy');
+      await wait(1200);
+      const x = d.execution_result;
+      const after = rec.found ? await api('/ui/customer/' + encodeURIComponent(rec.customer_id)).catch(() => null) : null;
+      running.classList.remove('busy');
+      if (!approved) running.append(seal('Fix rejected', 'Nothing was changed.', 'no'));
+      else if (x.success === false) running.append(seal('Action failed', x.message || x.action_taken, 'no'));
+      else {
+        const partial = ['send_billing_update_link', 'scale_db_pool_recommendation'].includes(x.tool);
+        running.append(seal(x.tool ? plan?.[1] || 'Action complete' : 'No change needed', x.action_taken, partial ? 'partial' : ''));
+        const changed = after && record(after, rec);
+        if (changed?.children.length) running.append(el('h4', 'What changed in the database'), changed);
+      }
+
+      running.append(button('New ticket', restart));
+    } catch (e) {
+      g.prepend(el('p', e.message + ' If the server restarted, send the ticket again.', 'error'));
+      yes.disabled = no.disabled = false;
+    }
+  };
+  yes.onclick = () => decide(true);
+  no.onclick = () => decide(false);
+  actions.append(yes, no);
+  g.append(el('p', plan ? `Approving will ${plan[0]}.` : 'Approving will not change the database.'), note, actions);
+  return g;
+}
+
+form.onsubmit = async ev => {
+  ev.preventDefault();
+  const ticket = Object.fromEntries(new FormData(form));
+  $('#go').disabled = true;
+  out.replaceChildren();
+
+  let rec = {}, pair, pending, finished = false;
+  const handle = async ({node, data}) => {
+    await wait(900);
+    if (node === 'investigate') {
+      rec = data.db_record;
+      pair.a.replaceChildren(el('p', rec.found ? `Fetched ${rec.name}` : 'Customer not found'), record(rec));
+      pair.b.replaceChildren(el('p', `Fetched ${data.runbooks.length} runbooks`), ...data.runbooks.map(b => { const p = el('p'); const bar = el('div', null, 'bar'), fill = el('i'); fill.style.width = Math.max(4, 100 / (1 + Math.exp(-b.score))) + '%'; bar.append(fill); p.append(el('code', b.doc_id), el('span', 'score ' + b.score.toFixed(2), 'muted'), bar); return p; }));
+      pair.s.classList.remove('busy');
+    } else if (node === 'critique') {
+      if (data.needs_retry) { step(2, 'Evidence was weak, so searching once more', el('p', 'Adding the last error code to the search.', 'muted')); await wait(1500); pair = lanes(); }
+      else { step(2, 'Evidence check finished', el('p', 'Moving on to the diagnosis.', 'muted')); await wait(900); pending = step(3, 'Writing the diagnosis'); pending.classList.add('busy'); }
+    } else if (node === 'synthesize') {
+      pending.classList.remove('busy');
+      pending.querySelector('h5').textContent = 'Diagnosis ready';
+      pending.append(report(ticket.ticket_id, data.report));
+      pending.append(button('Review and decide', () => {
+        if (!pane(4)) step(4, 'Waiting for your approval', el('p', data.report.proposed_fix), gate(ticket.ticket_id, rec)).classList.add('busy');
+        else show(4);
+      }));
+      finished = true;
+      form.elements.ticket_id.value = newId();
+    } else if (node === 'error') throw new Error(data.message);
+  };
+  try {
+    const res = await fetch('/ui/investigate', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(ticket)});
+    if (!res.ok) throw new Error(`The server returned ${res.status}. Check the fields and the terminal.`);
+    step(0, 'Ticket received', el('p', `${ticket.ticket_id} for ${ticket.customer_id}`, 'muted'), el('h3', ticket.title), el('p', ticket.description));
+    await wait(1200);
+    pair = lanes();
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      const lines = (buffer + value).split('\n');
+      buffer = lines.pop();
+      for (const line of lines) await handle(JSON.parse(line));
+    }
+    if (!finished) throw new Error('The stream ended early. Check the server terminal.');
+  } catch (e) {
+    out.querySelectorAll('.busy').forEach(x => x.classList.remove('busy'));
+    (pane(current) || out).append(el('p', e.message, 'error failed'));
+
+  } finally {
+    $('#go').disabled = false;
+  }
+};
+</script>
+</body>
+</html>
