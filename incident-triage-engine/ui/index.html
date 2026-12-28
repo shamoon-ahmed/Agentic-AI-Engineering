@@ -87,10 +87,33 @@ footer{display:flex;justify-content:center;align-items:center;gap:14px;padding-t
 footer a{color:var(--dim);display:flex}footer a:hover{color:var(--teal)}footer svg{width:19px;height:19px;fill:currentColor}
 @media(min-width:861px) and (min-height:600px){.wrap{height:100dvh}main{grid-template-columns:360px 1fr;grid-template-rows:minmax(0,1fr)}main>section{min-height:0;overflow:auto}.panel{min-height:0}}
 @media(max-width:600px){.cols{grid-template-columns:1fr}.rail button{font-size:0;width:100%;height:18px}footer{flex-wrap:wrap}}
+#door{position:fixed;inset:0;z-index:5;overflow:auto;display:flex;background:radial-gradient(circle at 80% 0,#0b4a47,transparent 55%),radial-gradient(circle at 0 100%,#0a2f52,transparent 55%),var(--bg);border-bottom:2px solid var(--teal);transition:transform .9s cubic-bezier(.7,0,.2,1);animation:drop .9s cubic-bezier(.2,.8,.2,1)}
+#door.up{transform:translateY(-102%)}#door>div{margin:auto;max-width:520px;padding:32px 24px;text-align:center}
+#door h2{font-size:34px;margin:8px 0}#door ol{display:flex;justify-content:center;gap:28px;margin:22px 0;padding:0;list-style-position:inside;color:var(--teal)}
+#door .samples{justify-content:center;margin:8px 0 22px}#door [aria-pressed=true]{background:var(--teal);color:#032019}#status{font-size:13px;margin-bottom:12px}
+#cubes{display:block;width:110px;margin:0 auto 6px;overflow:visible;filter:drop-shadow(0 0 16px rgba(62,230,196,.35))}
+.cube{animation:hop 1.2s ease-in-out infinite}#cubes.still .cube{animation:none}
+@keyframes hop{0%,50%,100%{transform:translateY(0)}25%{transform:translateY(-18px)}}
+#door ol{margin:14px 0}#door .samples{margin-bottom:12px}
+@keyframes drop{from{transform:translateY(-100%)}}
+.gate{text-align:center;padding:28px 24px;margin-top:22px}.gate .actions{justify-content:center;gap:16px;margin-top:22px}.gate .actions button{min-width:140px;padding:11px 24px;font-size:14px}
+.rail{margin-bottom:28px}.step h5{margin-bottom:18px}.step h3{margin:6px 0 10px}.step h4{margin:20px 0 6px}.step p+p{margin-top:8px}
+.cols{gap:32px;margin-top:6px}.lanes{gap:18px}.lane{padding:18px}.lane dl{margin-top:12px;gap:5px 14px}.next{margin-top:24px}.seal h3{margin:14px 0 8px}
 </style>
 </head>
 <body>
 <div class="glow g1"></div><div class="glow g2"></div><div class="glow g3"></div>
+<div id="door" role="dialog" aria-modal="true" aria-labelledby="hi"><div>
+<p class="muted">A portfolio project by Shamoon Ahmed</p>
+<h2 id="hi">Incident Triage Engine</h2>
+<p>Send a support ticket and watch an AI agent check the account, read the runbooks and propose a fix.</p>
+<ol><li>Investigate</li><li>Diagnose</li><li>Approve</li></ol>
+<p class="muted">What brings you here? (optional, anonymous)</p>
+<div class="samples" id="reasons"><button type="button" data-r="hiring" aria-pressed="false">Hiring</button><button type="button" data-r="developer" aria-pressed="false">Developer</button><button type="button" data-r="curious" aria-pressed="false">Just curious</button></div>
+<svg id="cubes" viewBox="0 0 120 112" aria-hidden="true"><g transform="translate(60 38)"><g class="cube" style="animation-delay:0s"><path fill="#3ee6c4" d="M0-14 24-2 0 10-24-2z"/><path fill="#14806f" d="M-24-2 0 10V36L-24 24z"/><path fill="#0b4f57" d="M24-2 0 10V36L24 24z"/></g></g><g transform="translate(34 51)"><g class="cube" style="animation-delay:0.9s"><path fill="#3ee6c4" d="M0-14 24-2 0 10-24-2z"/><path fill="#14806f" d="M-24-2 0 10V36L-24 24z"/><path fill="#0b4f57" d="M24-2 0 10V36L24 24z"/></g></g><g transform="translate(86 51)"><g class="cube" style="animation-delay:0.3s"><path fill="#3ee6c4" d="M0-14 24-2 0 10-24-2z"/><path fill="#14806f" d="M-24-2 0 10V36L-24 24z"/><path fill="#0b4f57" d="M24-2 0 10V36L24 24z"/></g></g><g transform="translate(60 64)"><g class="cube" style="animation-delay:0.6s"><path fill="#3ee6c4" d="M0-14 24-2 0 10-24-2z"/><path fill="#14806f" d="M-24-2 0 10V36L-24 24z"/><path fill="#0b4f57" d="M24-2 0 10V36L24 24z"/></g></g></svg>
+<p id="status" class="muted" aria-live="polite">Loading search models</p>
+<button type="button" class="primary" id="enter" disabled>Test the app</button>
+</div></div>
 <div class="wrap">
 <header><div><h1>Incident Triage Engine</h1><span class="sub">An AI agent investigates each ticket. A human approves every fix.</span></div><span id="health">Checking server</span></header>
 <main>
@@ -146,8 +169,34 @@ async function api(path, body) {
   return data;
 }
 
-api('/health').then(() => { $('#health').textContent = 'Server healthy'; $('#health').className = 'ok'; })
-  .catch(() => { $('#health').textContent = 'Server unreachable'; $('#health').className = 'bad'; });
+const door = $('#door'), wrap = $('.wrap'), began = Date.now();
+let reason = '';
+if (sessionStorage.getItem('entered')) door.remove(); else wrap.inert = true;
+for (const b of $('#reasons').children) b.onclick = () => {
+  reason = b.dataset.r;
+  for (const o of $('#reasons').children) o.setAttribute('aria-pressed', o === b);
+};
+$('#enter').onclick = () => {
+  if (reason) fetch('/ui/visit/' + reason, {method:'POST'}).catch(() => {});
+  sessionStorage.setItem('entered', '1');
+  wrap.inert = false;
+  door.classList.add('up');
+  setTimeout(() => door.remove(), 1000);
+};
+async function ready() {
+  const d = await api('/ui/ready').catch(() => null);
+  if (d?.ready) {
+    $('#health').textContent = 'Server healthy'; $('#health').className = 'ok';
+    $('#cubes')?.classList.add('still'); $('#status').textContent = 'Ready'; $('#enter').disabled = false;
+    return;
+  }
+  $('#health').textContent = d && !d.failed ? 'Loading search models' : 'Server unreachable';
+  $('#health').className = d && !d.failed ? '' : 'bad';
+  $('#status').textContent = d?.failed ? 'The app could not start. Please try again later.' : `Loading search models, ${Math.round((Date.now() - began) / 1000)}s`;
+  if (d?.failed) $('#cubes')?.classList.add('still');
+  else setTimeout(ready, 1000);
+}
+ready();
 
 function report(id, r) {
   const box = el('div'), cols = el('div', null, 'cols'), cause = el('div'), fix = el('div');
@@ -234,16 +283,14 @@ function seal(title, detail, kind) {
   return box;
 }
 function gate(id, rec) {
-  const g = el('div', null, 'gate'), note = el('textarea'), actions = el('div', null, 'actions');
+  const g = el('div', null, 'gate'), actions = el('div', null, 'actions');
   const plan = tools[rec.last_error_code];
-  note.placeholder = 'Reviewer note (optional)';
-  note.setAttribute('aria-label', 'Reviewer note');
   const yes = el('button', 'Approve fix', 'primary'), no = el('button', 'Reject');
   const decide = async approved => {
     yes.disabled = no.disabled = true;
     g.querySelector('.error')?.remove();
     try {
-      const d = await api(`/webhooks/ticket/${encodeURIComponent(id)}/decide`, {approved, reviewer_note:note.value});
+      const d = await api(`/webhooks/ticket/${encodeURIComponent(id)}/decide`, {approved, reviewer_note:''});
       g.closest('.step').classList.remove('busy');
       g.remove();
 
@@ -271,7 +318,7 @@ function gate(id, rec) {
   yes.onclick = () => decide(true);
   no.onclick = () => decide(false);
   actions.append(yes, no);
-  g.append(el('p', plan ? `Approving will ${plan[0]}.` : 'Approving will not change the database.'), note, actions);
+  g.append(el('p', plan ? `Approving will ${plan[0]}.` : 'Approving will not change the database.'), actions);
   return g;
 }
 
@@ -306,7 +353,7 @@ form.onsubmit = async ev => {
   };
   try {
     const res = await fetch('/ui/investigate', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(ticket)});
-    if (!res.ok) throw new Error(`The server returned ${res.status}. Check the fields and the terminal.`);
+    if (!res.ok) { const d = await res.json().catch(() => null); throw new Error(typeof d?.detail === 'string' ? d.detail : `The server returned ${res.status}. Check the fields.`); }
     step(0, 'Ticket received', el('p', `${ticket.ticket_id} for ${ticket.customer_id}`, 'muted'), el('h3', ticket.title), el('p', ticket.description));
     await wait(1200);
     pair = lanes();
