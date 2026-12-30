@@ -16,4 +16,4 @@ COPY app/ ./app/
 EXPOSE 8000
 
 # Ensure SQLite DB is initialized, then start Uvicorn bound to 0.0.0.0
-CMD ["sh", "-c", "uv run python -m app.database && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "uv run python -m app.database && uv run uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
