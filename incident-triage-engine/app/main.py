@@ -1,7 +1,9 @@
 from fastapi import FastAPI
-from app.schemas import TriageReport, TicketInput, ApprovalDecision
+from app.schemas import TriageReport, TicketInput, ApprovalDecision, ChatRequest, ChatResponse
 from app.graph import triage_graph
 from langgraph.types import Command
+from app.chat_agent import ask_incidents_db
+from fastapi import HTTPException
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -62,3 +64,12 @@ async def decide_ticket(ticket_id: str, decision: ApprovalDecision) -> dict:
         "report":result["report"],
         "execution_result":result["execution_result"]
     }
+
+@app.post("/chat", response_model=ChatResponse)
+async def chat_with_db(payload: ChatRequest) -> ChatResponse:
+    """Answers natural-language analytics questions against incidents.db."""
+    try:
+        answer = await ask_incidents_db(payload.question)
+        return ChatResponse(answer=answer, thread_id=payload.thread_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Chat agent error: {e}")

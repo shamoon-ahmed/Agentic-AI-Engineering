@@ -1,8 +1,10 @@
 import secrets
 from mcp.server.mcpserver import MCPServer
-from app.database import get_connection, init_db
+from app.database import get_connection, init_db, DB_PATH
+import sqlite3
 
 init_db()
+
 mcp = MCPServer("CustomerOpsToolbox")
 
 
@@ -139,6 +141,20 @@ def revoke_stale_sessions(customer_id: str, ticket_id: str) -> dict:
         conn.commit()
     return {"success": True, "tool": "revoke_stale_sessions", "action_taken": msg}
 
+@mcp.tool()
+def run_read_only_sql(query: str) -> str:
+    """Executes a read-only SELECT SQLite query against incidents.db and returns the rows."""
+    cleaned = query.strip().lstrip(";").upper()
+    if not (cleaned.startswith("SELECT") or cleaned.startswith("WITH")):
+        return "Error: Only SELECT or WITH queries are allowed."
+    try:
+        with sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True) as conn:
+            conn.row_factory = sqlite3.Row
+            cur = conn.execute(query)
+            rows = [dict(row) for row in cur.fetchmany(50)]
+        return str(rows) if rows else "Query returned 0 rows."
+    except Exception as e:
+        return f"SQL Error: {e}"
 
 if __name__ == "__main__":
     mcp.run()

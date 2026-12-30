@@ -21,3 +21,11 @@ class ApprovalDecision(BaseModel):
     """Payload sent by a human engineer to approve or reject a proposed fix."""
     approved: bool
     reviewer_note: str = Field(default="", examples=["Verified timeout in billing logs."])
+
+class ChatRequest(BaseModel):
+    question: Annotated[str, Field(min_length=2, examples=["How many actions were logged this week?"])]
+    thread_id: str = Field(default="default-chat", description="Optional ID for keeping conversation context.")
+
+class ChatResponse(BaseModel):
+    answer: str
+    thread_id: str
