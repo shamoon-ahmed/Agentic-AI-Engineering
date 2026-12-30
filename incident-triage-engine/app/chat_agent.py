@@ -4,6 +4,7 @@ from pathlib import Path
 from langchain_core.tools import tool
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
 from dotenv import load_dotenv
 import asyncio
 
@@ -38,6 +39,7 @@ Table: action_logs (remediation actions taken — timestamps are UTC 'YYYY-MM-DD
 - created_at (TIMESTAMP DEFAULT CURRENT_TIMESTAMP)
 """
 
+memory = InMemorySaver()
 
 def build_chat_agent():
     now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
@@ -60,12 +62,19 @@ def build_chat_agent():
         model=llm,
         tools=[run_read_only_sql],
         system_prompt=system_prompt,
+        checkpointer=memory,
     )
 
 
-async def ask_incidents_db(question: str) -> str:
+async def ask_incidents_db(question: str, thread_id: str) -> str:
+    
+    config = {"configurable":{"thread_id":thread_id}}
     agent = build_chat_agent()
     result = await agent.ainvoke(
-        {"messages": [{"role": "user", "content": question}]}
+        {"messages": [{"role": "user", "content": question}]},
+        config,
     )
     return result["messages"][-1].content[0]["text"]
+
+response = asyncio.run(ask_incidents_db("hey", "1011"))
+print(response)

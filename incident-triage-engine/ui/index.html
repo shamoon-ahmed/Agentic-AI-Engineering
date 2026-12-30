@@ -99,6 +99,14 @@ footer a{color:var(--dim);display:flex}footer a:hover{color:var(--teal)}footer s
 .gate{text-align:center;padding:28px 24px;margin-top:22px}.gate .actions{justify-content:center;gap:16px;margin-top:22px}.gate .actions button{min-width:140px;padding:11px 24px;font-size:14px}
 .rail{margin-bottom:28px}.step h5{margin-bottom:18px}.step h3{margin:6px 0 10px}.step h4{margin:20px 0 6px}.step p+p{margin-top:8px}
 .cols{gap:32px;margin-top:6px}.lanes{gap:18px}.lane{padding:18px}.lane dl{margin-top:12px;gap:5px 14px}.next{margin-top:24px}.seal h3{margin:14px 0 8px}
+#fab{position:fixed;right:20px;bottom:16px;z-index:3;background:var(--teal);color:#032019;border:0;font-weight:500;padding:11px 18px;box-shadow:0 6px 28px rgba(62,230,196,.3)}
+#chat{position:fixed;right:20px;bottom:74px;z-index:4;width:380px;height:min(560px,calc(100dvh - 100px));display:flex;flex-direction:column;gap:12px;padding:18px;background:rgba(8,20,24,.96);backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:18px;animation:in .3s ease}
+#chat[hidden]{display:none}.chathead{display:flex;justify-content:space-between;align-items:center}
+#log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;font-size:13px}
+#log p{white-space:pre-wrap;overflow-wrap:anywhere;padding:9px 13px;border-radius:12px;border:1px solid var(--line);max-width:90%}
+#log p.me{align-self:flex-end;background:rgba(62,230,196,.14)}
+#ask{display:flex;gap:8px}#ask input{margin:0;min-width:0}
+@media(max-width:600px){#chat{inset:0;width:auto;height:auto;border-radius:0}footer{padding-bottom:52px}}
 </style>
 </head>
 <body>
@@ -135,6 +143,13 @@ footer a{color:var(--dim);display:flex}footer a:hover{color:var(--teal)}footer s
   <div id="out"><p class="muted">Send a ticket, or pick a sample. The report appears here and nothing is changed until you approve it.</p></div>
 </section>
 </main>
+<button type="button" id="fab" aria-expanded="false" aria-controls="chat">Ask the data</button>
+<section id="chat" aria-label="Ask the database" hidden>
+<div class="chathead"><strong>Ask the database</strong><button type="button" id="shut">Close</button></div>
+<div id="log" aria-live="polite"><p>I can answer questions about customers and logged actions.</p></div>
+<div class="samples" id="ideas"></div>
+<form id="ask"><input aria-label="Your question" placeholder="Type a question" required minlength="2" maxlength="500"><button class="primary">Send</button></form>
+</section>
 <footer><span>Built by Shamoon Ahmed. Let’s connect</span><a href="https://github.com/shamoon-ahmed" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.2 5 18.2 5.300 18.200 5.3c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.600-2.800 5.600-5.500 5.900.4.4.8 1.100.8 2.200v3.300c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg></a><a href="https://www.linkedin.com/in/shamoon-ahmed-496a6231b/" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24"><path d="M20.4 20.5h-3.5v-5.6c0-1.3 0-3-1.9-3s-2.1 1.4-2.1 2.9v5.7H9.3V9h3.4v1.6c.5-.9 1.6-1.9 3.4-1.9 3.6 0 4.3 2.4 4.3 5.5v6.3zM5.3 7.4a2.1 2.1 0 1 1 0-4.1 2.1 2.1 0 0 1 0 4.1zM7.1 20.5H3.6V9h3.5v11.5z"/></svg></a></footer>
 </div>
 <script>
@@ -375,6 +390,49 @@ form.onsubmit = async ev => {
     $('#go').disabled = false;
   }
 };
+
+const chat = $('#chat'), log = $('#log'), ask = $('#ask'), box = ask.querySelector('input'), send = ask.querySelector('button');
+const thread = 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+function toggle(open) {
+  chat.hidden = !open;
+  $('#fab').setAttribute('aria-expanded', open);
+  (open ? box : $('#fab')).focus();
+}
+$('#fab').onclick = () => toggle(chat.hidden);
+$('#shut').onclick = () => toggle(false);
+chat.onkeydown = e => { if (e.key === 'Escape') toggle(false); };
+function say(text, who) {
+  const p = el('p', text, who);
+  log.append(p);
+  log.scrollTop = log.scrollHeight;
+  return p;
+}
+ask.onsubmit = async e => {
+  e.preventDefault();
+  const question = box.value.trim();
+  if (question.length < 2 || send.disabled) return;
+  send.disabled = true;
+  box.value = '';
+  say(question, 'me');
+  const answer = say('Checking the database');
+  try {
+    const res = await fetch('/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question, thread_id:thread})});
+    const d = await res.json().catch(() => null);
+    if (!res.ok) throw new Error([413, 429, 503].includes(res.status) ? d?.detail : 'I could not answer that. Please try again.');
+    answer.textContent = d.answer.replaceAll('**', '');
+  } catch (err) {
+    answer.textContent = err.message;
+    answer.className = 'error';
+  }
+  send.disabled = false;
+  log.scrollTop = log.scrollHeight;
+};
+for (const q of ['Which accounts are suspended?', 'How many actions were logged this week?', 'Who has a payment lock?']) {
+  const b = el('button', q);
+  b.type = 'button';
+  b.onclick = () => { if (!send.disabled) { box.value = q; ask.requestSubmit(); } };
+  $('#ideas').append(b);
+}
 </script>
 </body>
 </html>

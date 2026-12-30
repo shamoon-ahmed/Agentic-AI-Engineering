@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 PAGE = Path(__file__).parent / "index.html"
 DEMO = os.getenv("PUBLIC_DEMO") == "1"
-PER_VISITOR_HOUR, TOTAL_DAY = 10, 200
+PER_VISITOR_HOUR, CHAT_PER_VISITOR_HOUR, TOTAL_DAY = 10, 20, 200
 log = logging.getLogger("ui")
 backend, failed, hits = None, False, []
 
@@ -83,14 +83,15 @@ use_cached_models()  # must run before the model libraries are imported
 threading.Thread(target=load, daemon=True).start()
 
 
-def limited(scope) -> bool:
+def limited(scope, kind: str, per_visitor: int) -> bool:
     forwarded = dict(scope["headers"]).get(b"x-forwarded-for", b"").decode()
     ip = forwarded.split(",")[-1].strip() or (scope.get("client") or ["?"])[0]
     now = time.time()
     hits[:] = [h for h in hits if now - h[0] < 86400]
-    if len(hits) >= TOTAL_DAY or sum(1 for t, i in hits if i == ip and now - t < 3600) >= PER_VISITOR_HOUR:
+    same = [(t, i) for t, i, k in hits if k == kind]
+    if len(same) >= TOTAL_DAY or sum(1 for t, i in same if i == ip and now - t < 3600) >= per_visitor:
         return True
-    hits.append((now, ip))
+    hits.append((now, ip, kind))
     return False
 
 
@@ -118,8 +119,10 @@ async def app(scope, receive, send):
         reply = JSONResponse({"detail": "The app is still loading. Try again shortly."}, 503)
     elif DEMO and size > 10_000:
         reply = JSONResponse({"detail": "That ticket is too long for the demo."}, 413)
-    elif DEMO and method == "POST" and path in ("/ui/investigate", "/webhooks/ticket") and limited(scope):
+    elif DEMO and method == "POST" and path in ("/ui/investigate", "/webhooks/ticket") and limited(scope, "ticket", PER_VISITOR_HOUR):
         reply = JSONResponse({"detail": "Demo limit reached. Please try again later."}, 429)
+    elif DEMO and method == "POST" and path.rstrip("/") == "/chat" and limited(scope, "chat", CHAT_PER_VISITOR_HOUR):
+        reply = JSONResponse({"detail": "Chat limit reached. Please try again later."}, 429)
     else:
         return await backend(scope, receive, send)
     await reply(scope, receive, send)

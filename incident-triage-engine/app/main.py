@@ -69,7 +69,7 @@ async def decide_ticket(ticket_id: str, decision: ApprovalDecision) -> dict:
 async def chat_with_db(payload: ChatRequest) -> ChatResponse:
     """Answers natural-language analytics questions against incidents.db."""
     try:
-        answer = await ask_incidents_db(payload.question)
+        answer = await ask_incidents_db(payload.question, payload.thread_id)
         return ChatResponse(answer=answer, thread_id=payload.thread_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Chat agent error: {e}")
