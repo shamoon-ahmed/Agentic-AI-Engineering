@@ -75,6 +75,3 @@ async def ask_incidents_db(question: str, thread_id: str) -> str:
         config,
     )
     return result["messages"][-1].content[0]["text"]
-
-response = asyncio.run(ask_incidents_db("hey", "1011"))
-print(response)

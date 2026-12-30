@@ -8,8 +8,13 @@ An automated backend investigation service that receives incoming bug/error webh
 
 - Live trace of each stage: ticket, lookup, evidence check, diagnosis, approval, outcome.
 - Shows the customer record, matched runbooks with scores, and what changed after approval.
+- **Ask the data:** a chat panel that answers plain-English questions about customers and logged actions, with memory for follow-ups.
 - The page opens immediately while the search models load in the background.
 - Lives in `ui/` and needs no changes to `app/`.
+
+### Ticket history
+
+When run through `ui.serve:app`, every submitted ticket is saved to a `tickets` table in `incidents.db` with its status, severity, root cause, proposed fix, citations and timestamps. The table's description is added to the chatbot's schema prompt at startup, so you can ask "How many tickets arrived today?" or "Which tickets were rejected?".
 
 ## Architecture
 
@@ -31,6 +36,23 @@ An automated backend investigation service that receives incoming bug/error webh
 
 Actions are recorded in the `action_logs` table. The database is seeded with 20 sample customers.
 
+5. **Analytics Chatbot (`LangChain` agent + Gemini):** `POST /chat` turns a question into SQL, runs it through the `run_read_only_sql` tool and answers from the returned rows. The database is opened read-only, only `SELECT` or `WITH` queries are accepted, and results are capped at 50 rows. `InMemorySaver` keeps conversation history per `thread_id`.
+
+```bash
+curl -X POST http://localhost:8000/chat \
+  -H "Content-Type: application/json" \
+  -d '{"question": "How many actions were logged this week?", "thread_id": "demo-1"}'
+```
+
+Example questions:
+
+- Which accounts are suspended?
+- Who has a payment lock?
+- How many customers are on each plan?
+- Which action has run most often?
+
+The chatbot reads the `customers` and `action_logs` tables. It does not read runbooks or triage reports, and rejected fixes are not logged.
+
 ## Benchmark & Evaluation Results
 
 Evaluated via `uv run pytest -v -s` against a 10-case golden dataset (`tests/golden_dataset.json`) mixing exact error codes and plain-English symptoms:
@@ -44,7 +66,7 @@ Evaluated via `uv run pytest -v -s` against a 10-case golden dataset (`tests/gol
 ## Known Limitations & Fixes
 
 1. **Duplicate model loading in pytest:** `test_guardrails.py` imports `app.graph` (which instantiates `HybridRunbookRetriever` at module load time) and `test_retrieval.py` creates a second instance, causing the test suite to load HuggingFace weights twice (~44s total). *Next fix:* Lazy-load the retriever inside a factory or share it via a `pytest` session fixture.
-2. **In-memory checkpointing:** `MemorySaver` stores paused approval threads in RAM, so restarting the server clears pending tickets. *Next fix:* Swap to `SqliteSaver` or `PostgresSaver` for persistent approval queues.
+2. **In-memory checkpointing:** `MemorySaver` stores paused approval threads in RAM, so restarting the server clears pending tickets and chat history. *Next fix:* Swap to `SqliteSaver` or `PostgresSaver` for persistent approval queues.
 
 ## Quickstart
 
@@ -82,4 +104,4 @@ The Docker Compose setup serves the API only. Once the server is up, open http:/
 
 ## Deploying the demo
 
-`ui/Dockerfile.hf` builds the app for a Hugging Face Docker Space. Set `GEMINI_API_KEY` as a Space secret. With `PUBLIC_DEMO=1`, tickets are limited to 10 per visitor per hour and 200 per day, and sample data is reset for each new ticket. These limits are held in memory, so a restart clears them.
+`ui/Dockerfile.hf` builds the app for a Hugging Face Docker Space. Set `GEMINI_API_KEY` as a Space secret. With `PUBLIC_DEMO=1`, tickets are limited to 10 per visitor per hour and 200 per day, chat is limited to 20 questions per visitor per hour and 200 per day, and customer data is reset for each new ticket. These limits are held in memory, so a restart clears them.

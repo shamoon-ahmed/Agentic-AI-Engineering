@@ -107,6 +107,13 @@ footer a{color:var(--dim);display:flex}footer a:hover{color:var(--teal)}footer s
 #log p.me{align-self:flex-end;background:rgba(62,230,196,.14)}
 #ask{display:flex;gap:8px}#ask input{margin:0;min-width:0}
 @media(max-width:600px){#chat{inset:0;width:auto;height:auto;border-radius:0}footer{padding-bottom:52px}}
+nav{display:flex;gap:6px;margin-left:auto}nav [aria-pressed=true]{border-color:var(--teal);color:var(--teal)}
+main[hidden],#charts[hidden]{display:none}
+#charts{flex:1;min-height:0;overflow:auto;margin-top:22px;display:grid;grid-template-columns:2fr 1fr;gap:22px;align-content:start}
+#charts .panel{min-height:0}#charts h2{font-size:18px;margin-bottom:4px}#line{width:100%;margin-top:22px}
+#line text{fill:var(--dim);font-size:11px;text-anchor:middle}#line polyline{fill:none;stroke:var(--teal);stroke-width:2.5}#line circle{fill:var(--teal)}
+#bars p{margin-top:16px;font-size:12px;display:flex;justify-content:space-between;gap:10px;overflow-wrap:anywhere}
+@media(max-width:860px){#charts{grid-template-columns:1fr}header{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -123,7 +130,7 @@ footer a{color:var(--dim);display:flex}footer a:hover{color:var(--teal)}footer s
 <button type="button" class="primary" id="enter" disabled>Test the app</button>
 </div></div>
 <div class="wrap">
-<header><div><h1>Incident Triage Engine</h1><span class="sub">An AI agent investigates each ticket. A human approves every fix.</span></div><span id="health">Checking server</span></header>
+<header><div><h1>Incident Triage Engine</h1><span class="sub">An AI agent investigates each ticket. A human approves every fix.</span></div><nav><button type="button" id="t-triage" aria-pressed="true">Triage</button><button type="button" id="t-charts" aria-pressed="false">Charts</button></nav><span id="health">Checking server</span></header>
 <main>
 <section>
   <h2>What broke, and for whom?</h2>
@@ -136,6 +143,7 @@ footer a{color:var(--dim);display:flex}footer a:hover{color:var(--teal)}footer s
     <label>Title<input name="title" required minlength="5"></label>
     <label>Description<textarea name="description" rows="3" required minlength="10"></textarea></label>
     <button class="primary" id="go">Investigate ticket</button>
+    <p class="muted" style="font-size:12px;margin-top:8px">Demo tickets are saved and others can ask about them. Don’t enter real data.</p>
   </form>
 </section>
 <section class="panel" aria-live="polite">
@@ -146,9 +154,13 @@ footer a{color:var(--dim);display:flex}footer a:hover{color:var(--teal)}footer s
 <button type="button" id="fab" aria-expanded="false" aria-controls="chat">Ask the data</button>
 <section id="chat" aria-label="Ask the database" hidden>
 <div class="chathead"><strong>Ask the database</strong><button type="button" id="shut">Close</button></div>
-<div id="log" aria-live="polite"><p>I can answer questions about customers and logged actions.</p></div>
+<div id="log" aria-live="polite"><p>I can answer questions about customers and logged actions. Ask one complete question at a time.</p></div>
 <div class="samples" id="ideas"></div>
 <form id="ask"><input aria-label="Your question" placeholder="Type a question" required minlength="2" maxlength="500"><button class="primary">Send</button></form>
+</section>
+<section id="charts" aria-label="Charts" hidden>
+<div class="panel"><h2>Tickets and actions per day</h2><p class="muted" id="total">Loading</p><svg id="line" viewBox="0 0 700 240" role="img" aria-label="Actions per day, last 14 days"></svg></div>
+<div class="panel"><h2>Actions by type</h2><p class="muted">All time</p><div id="bars"></div></div>
 </section>
 <footer><span>Built by Shamoon Ahmed. Let’s connect</span><a href="https://github.com/shamoon-ahmed" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.2 5 18.2 5.300 18.200 5.3c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.600-2.800 5.600-5.500 5.900.4.4.8 1.100.8 2.200v3.300c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg></a><a href="https://www.linkedin.com/in/shamoon-ahmed-496a6231b/" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24"><path d="M20.4 20.5h-3.5v-5.6c0-1.3 0-3-1.9-3s-2.1 1.4-2.1 2.9v5.7H9.3V9h3.4v1.6c.5-.9 1.6-1.9 3.4-1.9 3.6 0 4.3 2.4 4.3 5.5v6.3zM5.3 7.4a2.1 2.1 0 1 1 0-4.1 2.1 2.1 0 0 1 0 4.1zM7.1 20.5H3.6V9h3.5v11.5z"/></svg></a></footer>
 </div>
@@ -156,7 +168,7 @@ footer a{color:var(--dim);display:flex}footer a:hover{color:var(--teal)}footer s
 const $ = s => document.querySelector(s);
 const form = $('#form'), out = $('#out');
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-const newId = () => 'TKT-' + Date.now().toString().slice(-6);
+const newId = () => 'TKT-' + Date.now().toString(36).toUpperCase();
 
 const samples = [
   ['Payment timeout','USR-4821','Checkout stuck after payment retry','The checkout screen keeps spinning and the billing worker logs ERR_504_TIMEOUT.'],
@@ -433,6 +445,39 @@ for (const q of ['Which accounts are suspended?', 'How many actions were logged 
   b.onclick = () => { if (!send.disabled) { box.value = q; ask.requestSubmit(); } };
   $('#ideas').append(b);
 }
+
+function draw({days, tools}) {
+  const max = Math.max(4, ...days.flatMap(d => [d.n, d.t]));
+  const pts = days.map((d, i) => ({...d, x:30 + i * 49.2, y:200 - d.n / max * 170, ty:200 - d.t / max * 170}));
+  const tline = `<polyline style="stroke:var(--amber)" points="${pts.map(p => p.x + ',' + p.ty).join(' ')}"/>` + pts.map(p => `<circle style="fill:var(--amber)" cx="${p.x}" cy="${p.ty}" r="3"><title>${p.t} tickets on ${p.day}</title></circle>`).join('');
+  $('#line').innerHTML = tline + `<path d="M20 200H690" stroke="rgba(190,240,230,.2)"/><polyline points="${pts.map(p => p.x + ',' + p.y).join(' ')}"/>` +
+    pts.map((p, i) => `<circle cx="${p.x}" cy="${p.y}" r="4"/><text x="${p.x}" y="${p.y - 10}">${p.n}</text>` + (i % 2 ? `<text x="${p.x}" y="222">${p.day.slice(5)}</text>` : '')).join('');
+  $('#total').textContent = `${days.reduce((s, d) => s + d.n, 0)} approved actions (teal) and ${days.reduce((s, d) => s + d.t, 0)} tickets (amber), last 14 days, UTC`;
+  const top = Math.max(1, ...tools.map(t => t.n));
+  $('#bars').replaceChildren(...(tools.length ? tools.map(t => {
+    const row = el('div'), label = el('p'), bar = el('div', null, 'bar'), fill = el('i');
+    label.append(el('span', t.tool_name.replaceAll('_', ' ')), el('span', t.n));
+    fill.style.width = t.n / top * 100 + '%';
+    bar.append(fill);
+    row.append(label, bar);
+    return row;
+  }) : [el('p', 'No actions logged yet. Approve a fix to see it here.')]));
+}
+async function refresh() {
+  if ($('#charts').hidden) return;
+  try { draw(await api('/ui/stats')); }
+  catch { $('#total').textContent = 'Could not load the chart data. Retrying.'; }
+}
+function view(charts) {
+  $('main').hidden = charts;
+  $('#charts').hidden = !charts;
+  $('#t-triage').setAttribute('aria-pressed', !charts);
+  $('#t-charts').setAttribute('aria-pressed', charts);
+  refresh();
+}
+$('#t-triage').onclick = () => view(false);
+$('#t-charts').onclick = () => view(true);
+setInterval(refresh, 5000);
 </script>
 </body>
 </html>
