@@ -69,6 +69,3 @@ async def ask_incidents_db(question: str) -> str:
         {"messages": [{"role": "user", "content": question}]}
     )
     return result["messages"][-1].content[0]["text"]
-
-response = asyncio.run(ask_incidents_db("hey"))
-print(response)
