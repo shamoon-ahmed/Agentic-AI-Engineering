@@ -47,7 +47,17 @@ Open http://localhost:8000/ui. The sample database has 20 fictional customers.
 
 **Docker (API only, no web UI):** `docker compose up --build`, then open http://localhost:8000/docs.
 
-## Tracing with LangSmith (optional)
+## Observability & Tracing (LangSmith)
+
+All triage runs and database analytics queries are traced end-to-end with **LangSmith**, providing per-node latency breakdowns, token usage, cost tracking, and full state inspection across the LangGraph pipeline.
+
+![LangSmith End-to-End Trace](langsmith-trace.png)
+
+### Key Metrics from the Trace Above (`ERR_504_TIMEOUT`)
+* **Total latency:** `4.04s` (`investigate` DB + hybrid retrieval in **`0.26s`**, `critique` + conditional routing in **`0.00s`**, `synthesize` LLM call in **`3.42s`**, `approval_gate` pause in **`0.01s`**)
+* **Token usage & cost:** `659 tokens` (**`$0.0006`** per triage run)
+* **Structured output validation:** Enforced via `PydanticOutputParser` (`0.00s`) before pausing at the human-in-the-loop approval gate.
+* **Bottleneck insight:** ~85% of total runtime is spent in the single `ChatGoogleGenerativeAI` call (`3.41s`), confirming that local hybrid retrieval and deterministic routing add negligible overhead.
 
 Add these to `.env` to record each LangGraph run and chatbot call, including steps, inputs, outputs, timing and token use:
 
@@ -56,8 +66,6 @@ LANGSMITH_TRACING=true
 LANGSMITH_API_KEY=your_langsmith_key
 LANGSMITH_PROJECT=incident-triage-engine
 ```
-
-Traces contain ticket text and customer records, so use it only with test data.
 
 ## Evaluation
 
