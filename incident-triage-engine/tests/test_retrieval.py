@@ -36,6 +36,6 @@ def test_hybrid_retriever_ndcg():
     avg_ndcg = sum(scores) / len(scores)
     top1_accuracy = top1_hits / len(cases)
 
-    print(f"\n[EVAL] Cases: {len(cases)} | Top-1 Accuracy: {top1_accuracy:.2%} | NDCG@10: {avg_ndcg:.4f}")
+    print(f"\n[EVAL] Cases: {len(cases)} | Top-1 Accuracy: {top1_accuracy:.2%} | NDCG@4: {avg_ndcg:.4f}")
 
-    assert avg_ndcg >= 0.90, f"NDCG@10 dropped to {avg_ndcg:.4f} | (threshold = 0.90)" 
+    assert avg_ndcg >= 0.90, f"NDCG@4 dropped to {avg_ndcg:.4f} | (threshold = 0.90)" 

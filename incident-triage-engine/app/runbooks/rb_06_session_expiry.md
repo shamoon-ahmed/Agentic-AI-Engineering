@@ -4,4 +4,4 @@
 
 **Root Cause:** Refresh token rotation failed due to clock skew or stale browser cookies after password reset.
 
-**Resolution:** Have the user clear site cookies for `app.example.com` and sign in again to issue a fresh JWT pair.
+**Resolution:** After approval, call `revoke_stale_sessions`. The user then signs in again to get a fresh JWT pair.

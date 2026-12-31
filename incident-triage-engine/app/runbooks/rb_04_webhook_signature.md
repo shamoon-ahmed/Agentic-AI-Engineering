@@ -4,4 +4,4 @@
 
 **Root Cause:** Endpoint signing secret was rotated in the dashboard without updating the environment variable `WEBHOOK_SECRET`.
 
-**Resolution:** Copy the active signing secret from Developer Settings and restart the webhook consumer service.
+**Resolution:** After approval, call `rotate_webhook_secret`. The customer must then copy the new signing secret into `WEBHOOK_SECRET` and restart the webhook consumer.

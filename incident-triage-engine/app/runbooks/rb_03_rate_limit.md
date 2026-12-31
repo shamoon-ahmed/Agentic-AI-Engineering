@@ -3,4 +3,4 @@
 
 **Root Cause:** STARTER plan allows 60 requests/minute. Client webhook loop exceeded burst quota.
 
-**Resolution:** Advise customer to add exponential backoff (starting at 2 seconds) or upgrade to PRO tier (600 requests/minute).
+**Resolution:** After approval, call `grant_temp_rate_limit_boost` to add a temporary 60 RPM. Also advise the customer to add exponential backoff (starting at 2 seconds) or upgrade their plan.

@@ -1,107 +1,85 @@
 # Autonomous Incident & Support Triage Engine
 
-An automated backend investigation service that receives incoming bug/error webhooks, investigates live customer state and engineering runbooks **in parallel**, validates its own evidence with a bounded self-critique loop, and pauses at a **human-in-the-loop approval gate** before executing any database write action.
+Receives a support ticket, checks the customer's live record and the engineering runbooks **in parallel**, checks the strength of the retrieved evidence, proposes a fix and **waits for human approval** before running any write action.
 
-**Live demo:** _add your Space link here_
+**Tech stack:** Python, FastAPI, Pydantic, LangGraph, LangChain, Gemini, sentence-transformers, bm25s, SQLite, MCP SDK, LangSmith, Docker, uv.
 
-## Web UI
+## Features
 
-- Live trace of each stage: ticket, lookup, evidence check, diagnosis, approval, outcome.
-- Shows the customer record, matched runbooks with scores, and what changed after approval.
-- **Ask the data:** a chat panel that answers plain-English questions about customers and logged actions, with memory for follow-ups.
+- Live trace of each ticket: received, lookup, evidence check, diagnosis, approval, outcome.
+- Human approval gate before any database change.
+- Chat panel that answers plain-English questions about customers, actions and tickets, with follow-up memory.
+- Charts of tickets and approved actions per day, and actions by type.
 - The page opens immediately while the search models load in the background.
-- Lives in `ui/` and needs no changes to `app/`.
-
-### Ticket history
-
-When run through `ui.serve:app`, every submitted ticket is saved to a `tickets` table in `incidents.db` with its status, severity, root cause, proposed fix, citations and timestamps. The table's description is added to the chatbot's schema prompt at startup, so you can ask "How many tickets arrived today?" or "Which tickets were rejected?".
 
 ## Architecture
 
-1. **Ingestion (`FastAPI` + `Pydantic v2`):** Validates incoming incident JSON at `POST /webhooks/ticket` and enforces strict structured JSON output (`TriageReport`) from Gemini.
-2. **Parallel Investigation (`asyncio.gather` + `LangGraph`):** Concurrently runs:
-   - **Read-Only Tool (`MCP` / `FastMCP`):** Queries customer `account_status`, `payment_lock`, and `last_error_code` in SQLite.
-   - **Hybrid Retrieval (`bm25s` + `BAAI/bge-small-en-v1.5` + `RRF` + `ms-marco-MiniLM-L-6-v2`):** Combines exact error-code matching (`ERR_504_TIMEOUT`) with semantic search, fuses rankings via Reciprocal Rank Fusion, and reranks top candidates with a cross-encoder.
-3. **Self-Critique Guardrail:** Checks the top runbook's `rerank_score`. If evidence is weak (`<= 0.0`) and `retry_count < 1`, the graph enriches the query with the database's `last_error_code` and loops back once. Hard cap prevents infinite retries.
-4. **Human Approval Gate (`interrupt` + `MemorySaver`):** Freezes graph state and returns `AWAITING_APPROVAL`. Write actions only run after `POST /webhooks/ticket/{ticket_id}/decide` receives `{"approved": true}`. The action is chosen by the customer’s `last_error_code`:
+1. **Ingestion:** FastAPI and Pydantic validate the ticket. Gemini returns a structured `TriageReport`.
+2. **Parallel investigation:** `asyncio.gather` inside a LangGraph node runs:
+   - a read-only customer lookup in SQLite;
+   - hybrid runbook retrieval: BM25 and `BAAI/bge-small-en-v1.5` embeddings, combined with Reciprocal Rank Fusion, then reranked by `ms-marco-MiniLM-L-6-v2`.
+3. **Score-based evidence check:** if the top rerank score is `0.0` or lower, the search runs once more with the customer's `last_error_code` added to the query.
+4. **Approval gate:** LangGraph `interrupt` pauses the workflow until `POST /webhooks/ticket/{ticket_id}/decide`. The action is chosen by `last_error_code`, not by the model's text:
 
-| Error code | Action |
+| Error code | Action on approval |
 | :--- | :--- |
 | `ERR_504_TIMEOUT` | Reset payment lock |
-| `ERR_CARD_DECLINED` | Queue billing update email |
-| `ERR_429_RATE_LIMIT` | Temporary rate limit boost |
+| `ERR_CARD_DECLINED` | Queue billing update email (logged only) |
+| `ERR_429_RATE_LIMIT` | Grant +60 RPM temporary boost |
 | `ERR_401_HMAC_MISMATCH` | Rotate webhook secret |
-| `ERR_503_POOL_TIMEOUT` | File pool scaling alert |
+| `ERR_503_POOL_TIMEOUT` | File pool scaling task (logged only) |
 | `ERR_403_TOKEN_EXPIRED` | Revoke stale sessions |
 
-Actions are recorded in the `action_logs` table. The database is seeded with 20 sample customers.
+5. **Analytics chatbot:** `POST /chat` uses a LangChain agent that writes SQL and runs it on a read-only connection (`SELECT`/`WITH` only, at most 50 rows). It reads `customers`, `action_logs` and, when run through `ui.serve`, `tickets`.
 
-5. **Analytics Chatbot (`LangChain` agent + Gemini):** `POST /chat` turns a question into SQL, runs it through the `run_read_only_sql` tool and answers from the returned rows. The database is opened read-only, only `SELECT` or `WITH` queries are accepted, and results are capped at 50 rows. `InMemorySaver` keeps conversation history per `thread_id`.
-
-```bash
-curl -X POST http://localhost:8000/chat \
-  -H "Content-Type: application/json" \
-  -d '{"question": "How many actions were logged this week?", "thread_id": "demo-1"}'
-```
-
-Example questions:
-
-- Which accounts are suspended?
-- Who has a payment lock?
-- How many customers are on each plan?
-- Which action has run most often?
-
-The chatbot reads the `customers` and `action_logs` tables. It does not read runbooks or triage reports, and rejected fixes are not logged.
-
-## Benchmark & Evaluation Results
-
-Evaluated via `uv run pytest -v -s` against a 10-case golden dataset (`tests/golden_dataset.json`) mixing exact error codes and plain-English symptoms:
-
-| Metric | Result | Threshold / Gate |
-| :--- | :--- | :--- |
-| **Top-1 Retrieval Accuracy** | `90.00%` (9/10) | — |
-| **NDCG@10** | `0.9000` | `>= 0.90` |
-| **Guardrail Unit Tests** | `2/2 PASSED` | Retry once, stop at cap |
-
-## Known Limitations & Fixes
-
-1. **Duplicate model loading in pytest:** `test_guardrails.py` imports `app.graph` (which instantiates `HybridRunbookRetriever` at module load time) and `test_retrieval.py` creates a second instance, causing the test suite to load HuggingFace weights twice (~44s total). *Next fix:* Lazy-load the retriever inside a factory or share it via a `pytest` session fixture.
-2. **In-memory checkpointing:** `MemorySaver` stores paused approval threads in RAM, so restarting the server clears pending tickets and chat history. *Next fix:* Swap to `SqliteSaver` or `PostgresSaver` for persistent approval queues.
+The tools are defined with the MCP SDK and called in-process by the workflow.
 
 ## Quickstart
 
-### Option 1: Run locally with `uv`
-```bash
-# 1. Create .env with your key
-echo "GEMINI_API_KEY=your_key_here" > .env
+Create a `.env` file containing `GEMINI_API_KEY=your_key_here`, then:
 
-# 2. Initialize DB and start FastAPI
+```bash
 uv run python -m app.database
 uv run uvicorn ui.serve:app
-
-# 3. Open http://localhost:8000/ui
 ```
 
-### Option 2: Run with Docker
+Open http://localhost:8000/ui. The sample database has 20 fictional customers.
 
-Make sure **Docker Desktop** is open and running, then follow these steps:
+**Docker (API only, no web UI):** `docker compose up --build`, then open http://localhost:8000/docs.
 
-```bash
-# 1. Create a .env file with your Gemini API key
-echo "GEMINI_API_KEY=your_key_here" > .env
+## Tracing with LangSmith (optional)
 
-# 2. Build and start the container
-docker compose up --build
+Add these to `.env` to record each LangGraph run and chatbot call, including steps, inputs, outputs, timing and token use:
+
+```
+LANGSMITH_TRACING=true
+LANGSMITH_API_KEY=your_langsmith_key
+LANGSMITH_PROJECT=incident-triage-engine
 ```
 
-The Docker Compose setup serves the API only. Once the server is up, open http://localhost:8000/docs in your browser to test the workflow:
+Traces contain ticket text and customer records, so use it only with test data.
 
-1. Trigger POST `/webhooks/ticket` with a sample incident ticket.
+## Evaluation
 
-2. Inspect the `AWAITING_APPROVAL` report returned by the agent.
+Run `uv run pytest -v -s` (needs the `.env` file). The retrieval set has 10 queries over 6 runbooks, so treat it as a sanity check rather than a benchmark.
 
-3. Approve or reject the action via POST `/webhooks/ticket/{ticket_id}/decide`.
+| Metric | Result | Gate |
+| :--- | :--- | :--- |
+| Top-1 retrieval accuracy | 100.00% | none |
+| NDCG@4 | 1.0000 | at least 0.90 |
+| Evidence check unit tests | 2/2 | retry once, then stop |
 
-## Deploying the demo
+## Public demo mode
 
-`ui/Dockerfile.hf` builds the app for a Hugging Face Docker Space. Set `GEMINI_API_KEY` as a Space secret. With `PUBLIC_DEMO=1`, tickets are limited to 10 per visitor per hour and 200 per day, chat is limited to 20 questions per visitor per hour and 200 per day, and customer data is reset for each new ticket. These limits are held in memory, so a restart clears them.
+`PUBLIC_DEMO=1` limits tickets to 10 per visitor per hour and chat to 20, each with a cap of 200 per day. Customer data is reset for each new ticket sent through the UI. `ui/Dockerfile.hf` builds the app for a Hugging Face Docker Space.
+
+## Known limitations
+
+| Limitation | Why it is this way | Next step |
+| :--- | :--- | :--- |
+| No login: anyone who can reach the API can approve | The focus is the triage workflow, on fictional data | Authentication and reviewer roles |
+| Paused approvals and chat memory are lost on restart | In-memory checkpointing keeps setup simple | `SqliteSaver` or `PostgresSaver` |
+| Actions follow the error code, so they can differ from the model's wording | The model cannot choose which write runs | Show the exact action in the report |
+| Running the MCP server on its own exposes write tools without approval | Approval is enforced in the LangGraph workflow | Enforce approval inside the tools |
+| Email and infrastructure actions are only logged | No real email or infra service is connected | Add integrations |
+| Small evaluation set, mostly containing error codes | Enough to catch obvious regressions | Add harder queries without codes |
