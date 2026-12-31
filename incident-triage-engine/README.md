@@ -2,6 +2,8 @@
 
 Receives a support ticket, checks the customer's live record and the engineering runbooks **in parallel**, checks the strength of the retrieved evidence, proposes a fix and **waits for human approval** before running any write action.
 
+https://github.com/user-attachments/assets/221cf239-b84b-4c86-991a-1c78a968f114
+
 **Tech stack:** Python, FastAPI, Pydantic, LangGraph, LangChain, Gemini, sentence-transformers, bm25s, SQLite, MCP SDK, LangSmith, Docker, uv.
 
 ## Features
