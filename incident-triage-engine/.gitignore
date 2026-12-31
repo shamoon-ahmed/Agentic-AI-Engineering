@@ -30,3 +30,5 @@ Thumbs.db
 
 GUIDE.md
 demo_db.py
+incidents.db.bak
+seed.py
